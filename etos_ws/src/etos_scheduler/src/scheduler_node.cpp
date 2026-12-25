@@ -669,6 +669,7 @@ class Scheduler : public rclcpp::Node {
                   node.node_id.c_str(), winner.robot_id.c_str(),
                   lease_id.c_str(), epoch);
       auto gh_future = client->async_send_goal(goal);
+      pending_goal_sends_.keep(gh_future);   // 动作 future 同样不能丢
       if (gh_future.wait_for(5s) != std::future_status::ready) {
         out.error = "send goal timeout";
         exclude.insert(winner.robot_id);
@@ -686,7 +687,7 @@ class Scheduler : public rclcpp::Node {
       auto res_future = client->async_get_result(gh);
       const auto wait_ms = std::chrono::milliseconds(static_cast<int>(skill_timeout_ * 1000));
       if (res_future.wait_for(wait_ms) != std::future_status::ready) {
-        client->async_cancel_goal(gh);
+        pending_goal_cancels_.keep(client->async_cancel_goal(gh));
         out.error = "skill timeout";
         emit(mission, node.node_id, winner.robot_id, "failed",
              R"({"error":"skill_timeout"})");
@@ -908,6 +909,14 @@ class Scheduler : public rclcpp::Node {
       pending_bids_;
   etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::QueryObject>>
       pending_queries_;
+  // 动作客户端的 future（send_goal / cancel_goal）：rclcpp_action 内部也走 service，
+  // 丢掉它们同样会在 executor 线程抛 "client will not receive response" → terminate。
+  etos_interfaces::FutureBagOf<
+      std::shared_future<rclcpp_action::Client<ExecuteSkill>::GoalHandle::SharedPtr>>
+      pending_goal_sends_;
+  etos_interfaces::FutureBagOf<
+      std::shared_future<rclcpp_action::Client<ExecuteSkill>::CancelResponse::SharedPtr>>
+      pending_goal_cancels_;
   rclcpp::Publisher<etos_interfaces::msg::MissionEvent>::SharedPtr events_pub_;
   rclcpp::Subscription<etos_interfaces::msg::RobotStatus>::SharedPtr heartbeat_sub_;
   rclcpp_action::Server<ExecuteMission>::SharedPtr server_;

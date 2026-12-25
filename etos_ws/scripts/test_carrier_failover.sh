@@ -16,6 +16,7 @@
 cd ~/workspace/etos_ws || exit 1
 source /opt/ros/humble/setup.bash
 source install/setup.bash
+. "$(dirname "$0")/lib_demo.sh"   # cli()/wait_pid
 . "$(dirname "$0")/lib_clean.sh"
 
 TTL=6.0

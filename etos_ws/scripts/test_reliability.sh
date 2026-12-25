@@ -2,6 +2,7 @@
 # 可靠性专项验证：取消透传 / 幂等去重 / 续租 / 排队事件
 cd ~/workspace/etos_ws || exit 1
 source install/setup.bash
+. "$(dirname "$0")/lib_demo.sh"   # cli()/wait_pid
 
 # 统一清理（见 lib_clean.sh 顶部说明）：起栈前先确认环境干净，
 # 否则残留进程 / /dev/shm 陈旧段会让"节点起了但互相看不见"。
@@ -20,7 +21,7 @@ sleep 2
 
 SKILL=etos_interfaces/action/ExecuteSkill
 acquire() {  # $1=node_id
-    ros2 service call /acquire_lease etos_interfaces/srv/AcquireLease \
+    cli ros2 service call /acquire_lease etos_interfaces/srv/AcquireLease \
       "{mission_id: 'rel', node_id: '$1', robot_id: 'robot_a', ttl_sec: 60.0, token: '$ETOS_TOKEN'}" 2>&1
 }
 lid() { echo "$1" | grep -oE "lease_id='[^']*'" | head -1 | sed "s/lease_id='//;s/'$//"; }
@@ -38,7 +39,7 @@ L=$(lid "$OUT"); E=$(ep "$OUT")
 echo "  租约 $L epoch=$E"
 for i in 1 2; do
   echo "  --- 第 $i 次"
-  ros2 action send_goal /robot_a/execute_skill $SKILL \
+  cli ros2 action send_goal /robot_a/execute_skill $SKILL \
     "{robot_id: robot_a, skill_name: speak, params_json: '{\"text\":\"hi\"}', lease_id: '$L', epoch: $E, priority: 100, target_pose: ''}" \
     2>&1 | grep -aE "success:|status:" | sed 's/^/      /'
 done
@@ -47,17 +48,17 @@ grep -a "重复调用同一张租约" /tmp/rel_launch.log | tail -2 | sed 's/^/ 
 
 echo
 echo "=========== 3) 续租：expire_at 应变大 ==========="
-OUT=$(ros2 service call /acquire_lease etos_interfaces/srv/AcquireLease \
+OUT=$(cli ros2 service call /acquire_lease etos_interfaces/srv/AcquireLease \
   "{mission_id: 'rel', node_id: 'rn', robot_id: 'robot_a', ttl_sec: 5.0, token: '$ETOS_TOKEN'}" 2>&1)
 L=$(lid "$OUT"); E=$(ep "$OUT")
 B=$(echo "$OUT" | grep -oE "expire_at=[0-9.]+" | cut -d= -f2)
 echo "  租约 $L epoch=$E TTL=5s  expire_at=$B"
-ros2 service call /renew_lease etos_interfaces/srv/RenewLease \
+cli ros2 service call /renew_lease etos_interfaces/srv/RenewLease \
   "{lease_id: '$L', epoch: $E, ttl_sec: 60.0, token: '$ETOS_TOKEN'}" 2>&1 \
   | grep -aE "ok=|expire_at=" | tr '\n' ' '
 echo
 echo "  用错 epoch 续租（应被拒 superseded）："
-ros2 service call /renew_lease etos_interfaces/srv/RenewLease \
+cli ros2 service call /renew_lease etos_interfaces/srv/RenewLease \
   "{lease_id: '$L', epoch: 9999, ttl_sec: 60.0, token: '$ETOS_TOKEN'}" 2>&1 \
   | grep -aE "ok=|reason=" | tr '\n' ' '
 echo

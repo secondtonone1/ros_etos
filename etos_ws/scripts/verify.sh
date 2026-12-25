@@ -18,6 +18,7 @@ source /opt/ros/humble/setup.bash
 . "$(dirname "${BASH_SOURCE[0]}")/lib_clean.sh"
 clean_env
 source install/setup.bash
+. "$(dirname "$0")/lib_demo.sh"   # cli()/wait_pid
 WS=$HOME/workspace/etos_ws/install
 
 PASS=0; FAIL=0; SKIP=0
@@ -84,7 +85,7 @@ pos_before=$(timeout -k 2 4 ros2 topic echo /etos/heartbeat 2>/dev/null | grep -
 python3 scripts/check_viz.py > /tmp/verify_vizres.log 2>&1
 cars=$(grep -a "车相关标记" /tmp/verify_vizres.log | sed 's/.*: //')
 row "$(echo "$cars" | grep -q 24 && echo 通过 || echo 失败)" "三台车 × 8 个标记" "24" "${cars:-未取到}"
-ros2 action send_goal /etos_scheduler/dispatch_mission etos_interfaces/action/ExecuteMission \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission etos_interfaces/action/ExecuteMission \
     "{mission_id: verify_1, instruction: '巡检实验室'}" > /tmp/verify_act.log 2>&1
 sleep 2
 pos_after=$(timeout -k 2 4 ros2 topic echo /etos/heartbeat 2>/dev/null | grep -a '^sim_pose:' | sort -u | tr '\n' ' ')

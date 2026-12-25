@@ -113,3 +113,21 @@ for n in rep.get("nodes", []):
         break
 PY
 }
+
+# ---------------------------------------------------------------- CLI 调用
+# 前台调用 ros2 CLI（action send_goal / service call）必须包一层超时。
+#
+# 为什么：`ros2 action send_goal` / `ros2 service call` **没有超时参数**，
+# 结果/响应一旦丢失就永远等（实测 m2 的高优先级 goal、m5 的第三个 mission
+# 都因此挂死过，整条用例超时被杀）。断言本来就读落盘 JSONL，所以这里超时后
+# 只是"看不到 CLI 的打印"，不影响判定；同时记账便于统计发生率。
+CLI_T=${CLI_T:-60}
+FLAKE_LOG=${FLAKE_LOG:-/tmp/etos_cli_flakes.log}
+cli() {
+    timeout "$CLI_T" "$@"
+    local rc=$?
+    if [ "$rc" -eq 124 ]; then
+        printf '%s TIMEOUT(%ss): %s\n' "$(date +%H:%M:%S)" "$CLI_T" "$*" >> "$FLAKE_LOG" 2>/dev/null
+    fi
+    return "$rc"
+}

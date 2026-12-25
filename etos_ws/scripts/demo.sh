@@ -255,7 +255,7 @@ hr
 act "2" "一句话 → 任务图"
 note '指令：「把红色箱子搬到门口」'
 note "先看编译器翻译成了什么（注意 compiler_mode 和每个节点的 params）"
-ros2 service call /compile_mission etos_interfaces/srv/CompileMission \
+cli ros2 service call /compile_mission etos_interfaces/srv/CompileMission \
     "{mission_id: demo_show, instruction: '把红色箱子搬到门口'}" 2>&1 \
     | grep -aoE "compiler_mode='[a-z_]*'|skill_name='[a-z_]*'|params_json='[^']*'" \
     | sed 's/^/    /' | tee "$RUN"/parse.txt
@@ -264,7 +264,7 @@ ros2 service call /compile_mission etos_interfaces/srv/CompileMission \
 pause
 
 note "现在真的执行 —— 看它被分到了哪几台车"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: demo_1, instruction: '把红色箱子搬到门口'}" > "$RUN"/act2.log 2>&1
 grep -aE "success:|report_json|status:" "$RUN"/act2.log | tail -3
 check "$RUN"/act2.log "success: true" "任务确实执行成功"
@@ -274,7 +274,7 @@ pause
 # ---------------------------------------------------------------- 3. 多机分配
 hr
 act "3" "多机分配：一次巡检被拆给三台车"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: demo_2, instruction: '巡检实验室'}" > "$RUN"/act3.log 2>&1
 grep -aE "success:|report_json|status:" "$RUN"/act3.log | tail -3
 check "$RUN"/act3.log "success: true" "巡检任务成功"
@@ -288,7 +288,7 @@ pause
 hr
 act "4" "现场把一台车干掉"
 note "巡检正在跑，我杀掉【此刻真的持着租约的那台车】—— 不是暂停，是真的 kill"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: demo_ha, instruction: '巡检实验室'}" > "$RUN"/ha.log 2>&1 &
 HA=$!
 
@@ -363,7 +363,7 @@ note "箱子此刻在门口，任务方向是反的（从门口搬回桌子）�
 # 为什么不调 /query_object：服务调用在多机 + 记录器负载下每次要几秒，
 # 连续压测时会把"等箱子被拿起"拖到超时，进而杀车时机错、任务失败
 # （实测 5 轮压测全部有自检项失败，r5 甚至没触发接管）。
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: demo_carry, instruction: '把红色箱子从门口搬回桌子'}" > "$RUN"/carry.log 2>&1 &
 CARRY=$!
 

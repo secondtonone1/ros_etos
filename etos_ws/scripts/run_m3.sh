@@ -37,7 +37,7 @@ ros2 service list 2>/dev/null | grep -E "acquire_lease|release_lease|query_lease
 
 echo
 echo "########## 2. 并行巡检：3 个点位同时下发 ##########"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: m3_patrol, instruction: '巡检实验室', priority: 100}" \
     2>&1 | grep -aE "success:|status:" | tail -3
 
@@ -50,20 +50,20 @@ grep -a "bid_won" /tmp/m3_events.log | head -6
 
 echo
 echo "########## 4. 能力约束：只有 a/b 有机械臂，c 没有 ##########"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: m3_grasp, instruction: '把红色箱子搬到门口', priority: 100}" \
     2>&1 | grep -aE "success:|status:|report_json" | tail -4
 
 echo
 echo "########## 5. 故障注入：巡检进行中干掉 robot_b ##########"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: m3_ha, instruction: '巡检实验室', priority: 100}" \
     > /tmp/m3_ha.log 2>&1 &
 HA=$!
 sleep 3
 echo ">>> kill robot_b"
 kill_robot robot_b
-wait_pid "$HA" 120   # CLI 偶发收不到结果：超时就继续（断言仍读事件流）
+wait_pid "$HA" 90 || echo "  [FLAKE] 巡检任务的 action 结果 CLI 未返回"
 grep -aE "success:|status:|report_json" /tmp/m3_ha.log | tail -4
 echo "--- 该任务的节点级事件（看是否有失败后重拍）---"
 grep -a "m3_ha" -A3 /tmp/m3_events.log | grep -aE "mission_id: m3_ha|node_id: n2|event_type|robot" | tail -16

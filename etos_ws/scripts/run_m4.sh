@@ -2,6 +2,7 @@
 # M4 验收：LLM 编译器（真实端点）
 cd ~/workspace/etos_ws || exit 1
 source install/setup.bash
+. "$(dirname "$0")/lib_demo.sh"   # cli()/wait_pid
 
 # 统一清理（见 lib_clean.sh 顶部说明）：起栈前先确认环境干净，
 # 否则残留进程 / /dev/shm 陈旧段会让"节点起了但互相看不见"。

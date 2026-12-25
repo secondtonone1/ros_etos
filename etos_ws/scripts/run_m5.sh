@@ -28,7 +28,7 @@ sleep 3
 
 MISSION=etos_interfaces/action/ExecuteMission
 send() {
-    ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+    cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
         "{mission_id: $1, instruction: '$2'}" 2>&1 | grep -aE "success:|status:" | tail -2
 }
 
@@ -39,7 +39,7 @@ echo "--- m5_again ---";  send m5_again  "把红色箱子放到桌上"
 
 echo
 echo "########## 故障注入：执行中干掉 robot_b ##########"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: m5_ha, instruction: '巡检实验室'}" > /tmp/m5_ha.log 2>&1 &
 HA=$!
 sleep 3
@@ -47,7 +47,7 @@ echo ">>> kill robot_b"
 kill_robot robot_b
 # 不要裸 wait：万一 CLI 没收到 action 结果（实测偶发），裸 wait 会一直挂住，
 # 整个用例超时被杀、报告也出不来。给个上限，超时就用事件流继续。
-wait_pid "$HA" 60 || echo "  （action CLI 未在 60s 内返回，改用事件流继续）"
+wait_pid "$HA" 60 || echo "  [FLAKE] 故障注入任务的 action 结果 CLI 未返回"
 grep -aE "success:|status:" /tmp/m5_ha.log | tail -2
 
 sleep 2

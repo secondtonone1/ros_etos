@@ -26,7 +26,7 @@ ros2 run etos_eval eval_node --ros-args \
 sleep 8
 
 peek() {  # 输出当前租约的 expire_at
-    ros2 service call /query_leases etos_interfaces/srv/QueryLeases "{}" 2>&1 \
+    cli ros2 service call /query_leases etos_interfaces/srv/QueryLeases "{}" 2>&1 \
       | grep -oE "expire_at=\[[0-9., ]*\]" | head -1
 }
 

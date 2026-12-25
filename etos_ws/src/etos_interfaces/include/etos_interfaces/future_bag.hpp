@@ -26,10 +26,13 @@
 
 namespace etos_interfaces {
 
-template<typename ClientT>
-class FutureBag {
+/// 通用版：任何 shared_future 都能收集（动作客户端的 send_goal / cancel_goal
+/// 返回的也是 shared_future；rclcpp_action 内部同样走 service，
+/// 丢掉它们一样会触发 "client will not receive response"）。
+template<typename FutureT>
+class FutureBagOf {
  public:
-  using Future = typename ClientT::SharedFuture;
+  using Future = FutureT;
 
   void keep(Future fut) {
     std::lock_guard<std::mutex> lk(mtx_);
@@ -55,5 +58,9 @@ class FutureBag {
   std::mutex mtx_;
   std::vector<Future> bag_;
 };
+
+/// 便捷别名：服务客户端（ClientT::SharedFuture）
+template<typename ClientT>
+using FutureBag = FutureBagOf<typename ClientT::SharedFuture>;
 
 }  // namespace etos_interfaces

@@ -124,7 +124,10 @@ class MissionExecutor : public rclcpp::Node {
         preempt = true;
         preempt_ = true;
         if (current_skill_) {
-          skill_client_->async_cancel_goal(current_skill_);
+          // 动作客户端的 future 也必须留：rclcpp_action 内部走 service，
+          // 丢掉它同样会让晚到的响应在 executor 线程抛异常 → terminate
+          // （实测：m2 抢占时 executor_node 崩，客户端表现为"CLI 不返回"）。
+          pending_goal_cancels_.keep(skill_client_->async_cancel_goal(current_skill_));
         }
       }
     }
@@ -323,6 +326,7 @@ class MissionExecutor : public rclcpp::Node {
     goal.ttl_sec = static_cast<float>(lease_ttl_);
 
     auto gh_future = skill_client_->async_send_goal(goal);
+    pending_goal_sends_.keep(gh_future);
     if (gh_future.wait_for(5s) != std::future_status::ready) {
       err = "send goal timeout";
       return false;
@@ -338,14 +342,14 @@ class MissionExecutor : public rclcpp::Node {
       std::lock_guard<std::mutex> lk(cur_mtx_);
       current_skill_ = gh;
       if (preempt_) {
-        skill_client_->async_cancel_goal(gh);
+        pending_goal_cancels_.keep(skill_client_->async_cancel_goal(gh));
       }
     }
 
     auto res_future = skill_client_->async_get_result(gh);
     if (res_future.wait_for(std::chrono::milliseconds(
             static_cast<int>(skill_timeout_ * 1000))) != std::future_status::ready) {
-      skill_client_->async_cancel_goal(gh);
+      pending_goal_cancels_.keep(skill_client_->async_cancel_goal(gh));
       err = "skill timeout";
       return false;
     }
@@ -591,6 +595,12 @@ class MissionExecutor : public rclcpp::Node {
       pending_acquires_;
   etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::ReleaseLease>>
       pending_releases_;
+  // 动作客户端的 future（send_goal / cancel_goal）：同样不能丢。
+  etos_interfaces::FutureBagOf<std::shared_future<SkillGoalHandle::SharedPtr>>
+      pending_goal_sends_;
+  etos_interfaces::FutureBagOf<
+      std::shared_future<rclcpp_action::Client<ExecuteSkill>::CancelResponse::SharedPtr>>
+      pending_goal_cancels_;
   rclcpp::Publisher<etos_interfaces::msg::MissionEvent>::SharedPtr events_pub_;
   rclcpp_action::Server<ExecuteMission>::SharedPtr mission_server_;
 };

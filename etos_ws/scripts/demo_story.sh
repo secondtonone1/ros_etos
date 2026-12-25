@@ -94,10 +94,10 @@ act_end "0"
 # ================================================================ 第一幕
 act "1" "正常搬运：桌子 → door，送完回到出发点（竞标时无机械臂的车黄闪）"
 note "先看编译器把这句话翻成什么（6 个节点，最后一个是回出发点）"
-ros2 service call /compile_mission etos_interfaces/srv/CompileMission \
+cli ros2 service call /compile_mission etos_interfaces/srv/CompileMission \
     "{mission_id: story_show, instruction: '把红色方块搬到门口，然后回到出发点'}" 2>&1 \
     | grep -aoE "skill_name='[a-z_]*'|pose_id[^,]*" | head -8 | sed 's/^/    /'
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: story_1, instruction: '把红色方块搬到门口，然后回到出发点'}" \
     > "$RUN"/act1.log 2>&1 &
 A1=$!
@@ -135,7 +135,7 @@ act_end "1"
 
 # ================================================================ 第二幕
 act "2" "三车并行巡检：room_a / room_b / room_c 各去一台车"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: story_2, instruction: '巡检实验室'}" > "$RUN"/act2.log 2>&1 &
 A2=$!
 wait_pid "$A2" 180
@@ -171,7 +171,7 @@ act_end "2"
 # ================================================================ 第三幕
 act "3" "载货故障接管：door → 桌子，半路干掉载货车，别的车接管送到"
 note "方块此刻在 door；任务方向是反的：从 door 搬回桌子"
-ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
+cli ros2 action send_goal /etos_scheduler/dispatch_mission $MISSION \
     "{mission_id: story_3, instruction: '把红色方块从门口搬回桌子'}" > "$RUN"/act3.log 2>&1 &
 A3=$!
 # 等方块被拿起

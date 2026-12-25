@@ -31,7 +31,7 @@ MISSION=etos_interfaces/action/ExecuteMission
 # 租约必须向服务端申请（复核默认 fail-closed，手写的假 lease_id 会被拒）。
 # 注意两次申请要在同一台车、不同节点上，才能构造"抢同一份底盘资源"的竞争。
 acquire() {  # $1=node_id
-    ros2 service call /acquire_lease etos_interfaces/srv/AcquireLease \
+    cli ros2 service call /acquire_lease etos_interfaces/srv/AcquireLease \
       "{mission_id: 'm2', node_id: '$1', robot_id: 'robot_a', ttl_sec: 60.0, token: '$ETOS_TOKEN'}" 2>&1
 }
 lid() { echo "$1" | grep -oE "lease_id='[^']*'" | head -1 | sed "s/lease_id='//;s/'$//"; }
@@ -41,19 +41,19 @@ echo "########## A. 资源锁：导航占着底盘，抓取必须排队 ########
 NAV_LEASE=$(acquire nav_a); L1=$(lid "$NAV_LEASE"); E1=$(lep "$NAV_LEASE")
 GRASP_LEASE=$(acquire grasp_a); L2=$(lid "$GRASP_LEASE"); E2=$(lep "$GRASP_LEASE")
 echo "  导航租约 $L1 epoch=$E1 ；抓取租约 $L2 epoch=$E2"
-ros2 action send_goal /mock_skills/execute_skill $SKILL \
+cli ros2 action send_goal /mock_skills/execute_skill $SKILL \
   "{robot_id: robot_a, skill_name: navigate_to, params_json: '{\"pose_id\": \"door\", \"speed\": 0.2, \"steps\": 400}', lease_id: '$L1', epoch: $E1, priority: 10}" \
 > /tmp/m2_nav.log 2>&1 &
 NAV=$!
 # 等导航真正 started 再发抓取（最多 6s）。
-# 原来固定 sleep 0.4：`ros2 action send_goal` 这个 CLI 自己启动要 1.5~5s（负载高时更慢），
+# 原来固定 sleep 0.4：`cli ros2 action send_goal` 这个 CLI 自己启动要 1.5~5s（负载高时更慢），
 # 抓取请求偶尔晚于 2.5s 的导航窗口才到达 → 底盘已经不占用了，排队 0 次（实测回归偶发失败：
 # "等待最久的技能：navigate_to" 而不是 grasp）。改成等事件：确定性进入争用窗口。
 for _ in $(seq 1 60); do
     grep -aq "event_type: started" /tmp/etos_events.log 2>/dev/null && break
     sleep 0.1
 done
-ros2 action send_goal /mock_skills/execute_skill $SKILL \
+cli ros2 action send_goal /mock_skills/execute_skill $SKILL \
   "{robot_id: robot_a, skill_name: grasp, params_json: '{\"object\": \"box\"}', lease_id: '$L2', epoch: $E2, priority: 50}" \
   > /tmp/m2_grasp.log 2>&1 &
 GRASP=$!
@@ -72,7 +72,8 @@ for _ in $(seq 1 48); do
 done
 
 # 不裸 wait：ros2 CLI 偶发收不到 action 结果（实测挂死），超时就改用事件流。
-wait_pid "$NAV" 90; wait_pid "$GRASP" 90
+wait_pid "$NAV" 40 || echo "  [FLAKE] nav 的 action 结果 CLI 未返回"
+wait_pid "$GRASP" 40 || echo "  [FLAKE] grasp 的 action 结果 CLI 未返回"
 echo "--- 导航结果 ---"
 grep -aE "status:|success:" /tmp/m2_nav.log | tail -2
 echo "--- 抓取结果（应成功，但排队等了约 1.6s）---"
@@ -80,19 +81,19 @@ grep -aE "status:|success:" /tmp/m2_grasp.log | tail -2
 
 echo
 echo "########## B. 抢占：低优先级巡检中，高优先级任务插队 ##########"
-ros2 action send_goal /etos_executor/execute_mission $MISSION \
+cli ros2 action send_goal /etos_executor/execute_mission $MISSION \
   "{mission_id: m_low, instruction: '巡检实验室', priority: 10}" \
   > /tmp/m2_low.log 2>&1 &
 LOW=$!
 # 注意：ros2 CLI 自身启动要 1.5s 左右，sleep 太短会导致高优先级到达时低优先级还没开跑，
 # 结果只是"排队"而不是"抢占"。实测 3s 才能稳定命中执行中窗口。
 sleep 3
-ros2 action send_goal /etos_executor/execute_mission $MISSION \
+cli ros2 action send_goal /etos_executor/execute_mission $MISSION \
   "{mission_id: m_high, instruction: '说一句你好', priority: 200}" \
   > /tmp/m2_high.log 2>&1
 echo "--- 高优先级任务（应 SUCCEEDED）---"
 grep -aE "success:|status:" /tmp/m2_high.log | tail -3
-wait_pid "$LOW" 90   # 同上：CLI 偶发不返回，不阻塞整条用例
+wait_pid "$LOW" 60 || echo "  [FLAKE] 低优先级任务的 action 结果 CLI 未返回"
 echo "--- 低优先级任务（应 ABORTED / preempted）---"
 grep -aE "success:|status:|preempt" /tmp/m2_low.log | tail -3
 

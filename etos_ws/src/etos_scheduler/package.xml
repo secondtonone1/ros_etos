@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>etos_scheduler</name>
+  <version>0.1.0</version>
+  <description>多机调度：合同网拍卖 + 并行 DAG + 故障重分配</description>
+  <maintainer email="etos@example.com">etos</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>etos_interfaces</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

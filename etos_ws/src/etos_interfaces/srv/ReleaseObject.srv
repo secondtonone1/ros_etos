@@ -1,0 +1,17 @@
+# 释放物体持有权（放下之后调用）。
+# epoch 必须与建立持有关系时一致，否则拒绝 —— 防止"旧持有者复活后把新持有者的物体放掉"。
+
+string object_id
+string robot_id
+uint32 epoch
+
+# 放下后的落点（由技能上报）。世界服务据此记录"东西现在在哪" ——
+# 不再依赖心跳推算位置（那条路在当前实现里不可靠）。
+string  pose_name
+float64 x
+float64 y
+
+string token               # 鉴权令牌（服务端配了 auth_token 时必须一致，否则拒绝）
+---
+bool   ok
+string reason          # released | not_holder | superseded | unknown_object

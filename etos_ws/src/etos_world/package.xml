@@ -1,0 +1,16 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>etos_world</name>
+  <version>0.1.0</version>
+  <description>物体世界状态：持有者、位置、失联掉落（全局独占资源）</description>
+  <maintainer email="etos@example.com">etos</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>etos_interfaces</depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

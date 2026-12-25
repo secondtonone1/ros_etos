@@ -1,0 +1,15 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>etos_eval</name>
+  <version>0.1.0</version>
+  <description>事件流驱动的指标与报告：成功率 / 时延 / 重分配 / 重复执行率</description>
+  <maintainer email="etos@example.com">etos</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>etos_interfaces</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

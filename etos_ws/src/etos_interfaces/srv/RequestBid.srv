@@ -1,0 +1,10 @@
+# M3 合同网拍卖的询价接口，先冻结契约，实现留到多机阶段。
+string mission_id
+string node_id
+string skill_name
+string params_json
+string target_pose
+---
+bool    feasible
+float32 cost
+string  reason

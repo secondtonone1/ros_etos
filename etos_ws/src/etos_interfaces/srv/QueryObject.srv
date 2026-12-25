@@ -1,0 +1,13 @@
+# 查询物体当前状态。调度器在 carrier 丢失后用它决定"去哪儿把东西重新拿起来"。
+
+string object_id
+---
+bool     found
+bool     held
+string   holder_robot
+string   pose_name       # 已知点位名为空时用下面的坐标
+float64  x
+float64  y
+string   last_lease_id
+uint32   last_epoch
+builtin_interfaces/Time stamp

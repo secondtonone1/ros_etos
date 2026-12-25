@@ -1,0 +1,13 @@
+# 一次任务下发。graph 为空表示只给了自然语言，由执行器去请求编译器。
+string    mission_id
+string    instruction
+TaskGraph graph
+uint8     priority     # 任务级优先级，用于抢占（0-255，越大越紧急）
+---
+bool   success
+string report_json
+---
+string  phase          # parsing|validating|scheduling|executing|replanning
+string  active_node
+float32 progress
+string  event

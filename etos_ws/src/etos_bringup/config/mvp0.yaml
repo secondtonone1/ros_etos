@@ -1,0 +1,15 @@
+etos_executor:
+  ros__parameters:
+    robot_id: robot_a
+    skill_action: /mock_skills/execute_skill
+    compile_service: /compile_mission
+    retry_max: 2
+    retry_backoff_sec: 0.5
+    skill_timeout_sec: 90.0
+    compensate: "grasp:release"
+    epoch_base: 1000        # fencing 号段起点，见 executor_node.cpp 注释
+
+etos_compiler:
+  ros__parameters:
+    robot_id: robot_a
+    mode: template

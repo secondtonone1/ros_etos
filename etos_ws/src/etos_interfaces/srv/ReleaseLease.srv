@@ -1,0 +1,5 @@
+string lease_id
+string token               # 鉴权令牌（服务端配了 auth_token 时必须一致，否则拒绝）
+---
+bool   ok
+string reason          # released | unknown | unauthorized

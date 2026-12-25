@@ -1,0 +1,43 @@
+# 能力注册表：校验器据此判断"这台车到底会不会做"。
+# 加一台车 / 加一个技能，只改这个文件，不改代码 —— 这就是"零代码接入"。
+robots:
+  robot_a:
+    battery: 0.85
+    resources: [chassis, arm, camera, audio]
+    # 机器人"知道"的点位。参数不仅要类型合法，还要语义合法 —— 见 param_domain。
+    poses: [home, door, table, room_a, room_b, room_c]
+    # 机器人"认识"的物体。没有这一层，模型会编出 object="coffee" 并被执行。
+    objects: [box, red_box, green_box, blue_box, red, green, blue]
+    skills:
+      navigate_to:
+        resource_locks: [chassis]
+        # 导航允许持物：真实移动抓取就是"边走边拿"，所以不要求 not_holding。
+        # 真正的约束是机械臂不在运动（资源锁会管），不是手里没东西。
+        preconditions: []
+        effects: [at_pose]
+        cost: 1.0
+        param_domain:
+          pose_id: poses      # pose_id 必须落在 poses 里
+      detect:
+        resource_locks: [camera]
+        preconditions: []
+        effects: [detected]
+        cost: 0.5
+      grasp:
+        # 抬臂时底盘必须静止 —— 所以同时锁 chassis。这条约束就是"导航中不许抬臂"。
+        resource_locks: [arm, chassis]
+        preconditions: [detected]
+        effects: [holding]
+        cost: 1.2
+        param_domain:
+          object: objects
+      release:
+        resource_locks: [arm, chassis]
+        preconditions: [holding]
+        effects: [not_holding]
+        cost: 0.8
+      speak:
+        resource_locks: [audio]
+        preconditions: []
+        effects: [spoken]
+        cost: 0.1

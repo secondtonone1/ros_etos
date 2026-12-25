@@ -1,0 +1,12 @@
+# LLM 编译器参数。密钥走环境变量 OPENAI_API_KEY，不写进配置文件。
+# 端点与模型默认值是 OpenAI 官方的，这里覆盖为公司网关。
+etos_compiler:
+  ros__parameters:
+    mode: llm
+    llm_endpoint: https://tokenhub.itcast.cn/v1/chat/completions
+    llm_model: deepseek-v4.1-flash
+    max_repair_rounds: 2
+    max_tokens: 512
+    # 关闭思维链：deepseek-v4.1-flash 的 reasoning 会吃满 max_tokens 导致 content 为空。
+    # 实测见 etos_compiler/llm_client.py 顶部注释。
+    reasoning_effort: none

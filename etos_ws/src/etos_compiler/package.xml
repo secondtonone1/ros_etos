@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>etos_compiler</name>
+  <version>0.1.0</version>
+  <description>自然语言 -> 任务图编译器 + 静态校验器（纯 Python，可离线单测）</description>
+  <maintainer email="etos@example.com">etos</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>etos_interfaces</exec_depend>
+  <exec_depend>python3-jsonschema</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

@@ -1,0 +1,21 @@
+# 单机原子技能调用。带 lease + epoch，天然幂等、可取消。
+string robot_id
+string skill_name
+string params_json
+string lease_id
+uint32 epoch
+uint8  priority        # 越大越优先，决定资源排队顺序
+string target_pose     # 目标点位（可空）。技能据此更新自身位姿，供可视化使用
+string mission_id      # 归属任务（用于事件上报与指标统计）
+string node_id         # 归属节点（同上）
+float32 ttl_sec        # 该租约的有效期；技能据此按 ttl/3 自适应续租
+string object_id       # 本节点操作的物体（空=不涉及）；grasp 前需申请持有权
+string target_xy       # 目标坐标 "x,y"（空=按 target_pose 点位名导航；掉在半路时用）
+---
+bool   success
+uint8  error_code      # 0=OK 1=TIMEOUT 2=PRECOND 3=COLLISION 4=HW 5=ABORTED 6=LOCK 7=LEASE
+string error_detail
+string effects_json    # 实际达成的效果，供补偿使用
+---
+float32 progress
+string  state          # planning|moving|grasping|stopped|done

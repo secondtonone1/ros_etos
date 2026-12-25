@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "properties": {
+    "object": {"type": "string", "minLength": 1},
+    "approach": {"type": "string", "enum": ["top", "front"]}
+  },
+  "additionalProperties": false
+}

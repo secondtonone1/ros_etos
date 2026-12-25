@@ -1,0 +1,8 @@
+{
+  "type": "object",
+  "required": ["target_color"],
+  "properties": {
+    "target_color": {"type": "string", "enum": ["red", "green", "blue"]}
+  },
+  "additionalProperties": false
+}

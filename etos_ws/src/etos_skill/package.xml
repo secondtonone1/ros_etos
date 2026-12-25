@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>etos_skill</name>
+  <version>0.1.0</version>
+  <description>技能契约库：SkillServer 基类 + Manifest 注册 + 租约校验</description>
+  <maintainer email="etos@example.com">etos</maintainer>
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+  <depend>rclcpp</depend>
+  <depend>rclcpp_action</depend>
+  <depend>etos_interfaces</depend>
+
+  <test_depend>ament_cmake_gtest</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>

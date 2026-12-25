@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>etos_viz</name>
+  <version>0.1.0</version>
+  <description>RViz 可视化：把机器人和任务点画出来（只订阅，不参与控制）</description>
+  <maintainer email="etos@example.com">etos</maintainer>
+  <license>Apache-2.0</license>
+
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>etos_interfaces</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+
+  <test_depend>python3-pytest</test_depend>
+
+  <export>
+    <build_type>ament_python</build_type>
+  </export>
+</package>

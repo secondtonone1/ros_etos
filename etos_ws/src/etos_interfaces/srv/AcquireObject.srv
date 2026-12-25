@@ -1,0 +1,23 @@
+# 申请物体持有权。物体是全局独占资源：
+# 同一时刻只有一台机器人能持有它，避免"两台车同时抓同一个箱子"。
+#
+# 与租约的关系：租约管"这个节点归谁执行"，本服务管"这个物体归谁持有"。
+# 两者都要拿到，才允许真正产生物理动作。
+
+string object_id       # 要拿的物体
+string robot_id        # 申请者
+string lease_id        # 建立/覆盖持有关系所依据的租约
+uint32 epoch           # 同上（旧 epoch 不得覆盖新持有者）
+float64 ttl_sec        # 持有权有效期：超时未刷新视为掉落
+
+# 物体当前所在位置（由技能上报，世界服务不再依赖心跳推算位置）。
+# pose_name 非空表示"在某个已知点位上"；为空则用 x,y（物体掉在半路）。
+string  pose_name
+float64 x
+float64 y
+
+string token               # 鉴权令牌（服务端配了 auth_token 时必须一致，否则拒绝）
+---
+bool   granted
+string reason          # ok | held_by_other | superseded | unknown_object
+string holder_robot    # 当前（或拒绝时的）持有者

@@ -1,0 +1,6 @@
+string mission_id
+string instruction
+---
+bool      success
+TaskGraph graph
+string    error_detail

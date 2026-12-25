@@ -1,0 +1,12 @@
+# 申请执行权。epoch 由服务端统一递增分配，客户端不许自己发号。
+string mission_id
+string node_id
+string robot_id
+float64 ttl_sec          # 租约有效期；到期未续即回收
+string token               # 鉴权令牌（服务端配了 auth_token 时必须一致，否则拒绝）
+---
+bool   granted
+string lease_id
+uint32 epoch
+float64 expire_at
+string reason

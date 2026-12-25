@@ -1,0 +1,16 @@
+# 续租：把当前租约的有效期往后延，避免长任务被 TTL 误判为失效。
+#
+# 为什么需要它：
+#   租约是"一次性授权到过期"，没有续约。跑超过 TTL（默认 60s）的任务，
+#   会在执行中途被 sweep 判为过期 → 技能端执行前复核失败 → 任务被误杀。
+#   正确做法是执行期间按 TTL/3 定期续租，让"活着且在干"的持有者一直有效。
+#
+#   注意：续租必须校验 epoch。旧持有者不能靠"续租"把已经被撤销的租约复活。
+string lease_id
+uint32 epoch
+float64 ttl_sec
+string token               # 鉴权令牌（服务端配了 auth_token 时必须一致，否则拒绝）
+---
+bool   ok
+float64 expire_at
+string reason          # renewed | superseded | expired | unknown

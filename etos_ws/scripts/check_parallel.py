@@ -81,7 +81,7 @@ def main() -> int:
         # 端点必须和编译器用的一致。踩过一次坑：这里默认写成公网 DeepSeek 地址，
         # 却把公司网关的 key 发过去，结果 401 —— 看着像密钥失效，其实是端点错。
         endpoint = os.environ.get(
-            "OPENAI_BASE_URL", "https://tokenhub.itcast.cn/v1/chat/completions"
+            "OPENAI_BASE_URL", os.environ.get("ETOS_LLM_ENDPOINT", "")
         )
         model = os.environ.get("ETOS_LLM_MODEL", "deepseek-v4.1-flash")
         api_key = os.environ.get("OPENAI_API_KEY", "")

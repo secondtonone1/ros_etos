@@ -52,6 +52,10 @@ class LeaseServer : public rclcpp::Node {
     auth_token_ = declare_parameter<std::string>("auth_token", env_tok ? env_tok : "");
     if (auth_token_.empty()) {
       RCLCPP_WARN(get_logger(), "未配置 auth_token —— 鉴权关闭（仅限开发/演示）");
+    } else if (auth_token_ == "etos-demo-token-2026") {
+      // 这个值写在公开仓库的 launch 默认值里，任何人都能看到 —— 只能在演示里用。
+      RCLCPP_WARN(get_logger(),
+                  "正在使用公开的演示令牌（etos-demo-token-2026）—— 生产/公网必须换掉");
     } else {
       RCLCPP_INFO(get_logger(), "鉴权已启用（共享令牌，%zu 字符）", auth_token_.size());
     }

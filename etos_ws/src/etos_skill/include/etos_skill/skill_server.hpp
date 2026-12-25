@@ -24,6 +24,7 @@
 #include "etos_interfaces/srv/release_object.hpp"
 #include "etos_interfaces/srv/request_bid.hpp"
 #include "etos_interfaces/srv/validate_lease.hpp"
+#include "future_bag.hpp"
 #include "etos_skill/resource_manager.hpp"
 
 namespace etos_skill {
@@ -140,6 +141,17 @@ class SkillServer : public rclcpp::Node {
   /// 物体持有权（全局独占资源）：grasp 前申请、release 后释放、续租时一并续期
   rclcpp::Client<etos_interfaces::srv::AcquireObject>::SharedPtr acquire_object_client_;
   rclcpp::Client<etos_interfaces::srv::ReleaseObject>::SharedPtr release_object_client_;
+  // 在飞请求的 future 收集器：**超时/不等结果也不能丢**，否则服务端晚到的响应会让
+  // rclcpp 在 executor 线程抛 "client will not receive response" → terminate。
+  // 尤其"10Hz 位置推送"是 fire-and-forget，必须登记（见 etos_interfaces/future_bag.hpp）。
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::RenewLease>>
+      pending_renews_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::ValidateLease>>
+      pending_validates_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::AcquireObject>>
+      pending_object_acquires_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::ReleaseObject>>
+      pending_object_releases_;
   bool acquire_object(const std::string & object_id, const std::string & lease_id,
                       uint32_t epoch, double ttl, std::string & err);
   void release_object(const std::string & object_id, uint32_t epoch);

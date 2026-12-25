@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import io
 import os
 import shlex
 import socket
@@ -27,16 +28,53 @@ import paramiko  # noqa: E402
 # Windows 控制台默认 GBK，远端 UTF-8 输出会直接抛 UnicodeEncodeError
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-HOST = os.environ.get("ETOS_VM_HOST", "192.168.88.6")
-USER = os.environ.get("ETOS_VM_USER", "ubuntu")
-PASS = os.environ.get("ETOS_VM_PASS", "ubuntu")
+def _load_local_env() -> dict:
+    """读取本机的 tools/.vm_env（该文件已被 .gitignore 忽略，不会进仓库）。
+
+    为什么不在代码里留默认主机/口令：仓库是公开的，写死的口令等于公开。
+    配置优先级：环境变量 > tools/.vm_env > 空（空则报错提示怎么配）。
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".vm_env")
+    data: dict = {}
+    if os.path.exists(path):
+        for line in io.open(path, encoding="utf-8"):
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            data[k.strip()] = v.strip().strip('"').strip("'")
+    return data
+
+
+def _cfg(name: str, default: str = "") -> str:
+    return os.environ.get(name) or _LOCAL_ENV.get(name) or default
+
+
+_LOCAL_ENV = _load_local_env()
+HOST = _cfg("ETOS_VM_HOST")
+USER = _cfg("ETOS_VM_USER", "ubuntu")
+PASS = _cfg("ETOS_VM_PASS")
 SKIP_DIRS = {"__pycache__", ".git", "build", "install", "log", ".pytest_cache"}
 
 
+def _require_config() -> None:
+    if not HOST or not PASS:
+        print("缺少 VM 连接配置。任选一种：\n"
+              "  1) 复制模板并填写：cp tools/.vm_env.example tools/.vm_env\n"
+              "  2) 设环境变量：ETOS_VM_HOST / ETOS_VM_USER / ETOS_VM_PASS",
+              file=sys.stderr)
+        raise SystemExit(2)
+
+
 def connect() -> paramiko.SSHClient:
+    _require_config()
     client = paramiko.SSHClient()
     client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-    client.connect(HOST, 22, USER, PASS, timeout=10, banner_timeout=10)
+    # 只用口令认证：本工具连的是内网开发机，不需要 agent/私钥。
+    # 不加这两个开关时，paramiko 会先去找 SSH agent —— 环境里若残留一个已失效的
+    # agent socket，就会抛 "lost ssh-agent"，看起来像连接配置错了（实测踩过）。
+    client.connect(HOST, 22, USER, PASS, timeout=10, banner_timeout=10,
+                   allow_agent=False, look_for_keys=False)
     return client
 
 

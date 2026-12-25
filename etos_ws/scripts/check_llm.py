@@ -12,7 +12,7 @@
     python check_llm.py
 
 可选环境变量：
-    ETOS_LLM_ENDPOINT   默认 https://tokenhub.itcast.cn/v1/chat/completions
+    ETOS_LLM_ENDPOINT   必填（本仓库不含任何具体网关地址）
     ETOS_LLM_MODEL      默认 deepseek-v4.1-flash
 
 它做两件事：
@@ -32,7 +32,7 @@ import time
 import urllib.error
 import urllib.request
 
-DEFAULT_BASE = "https://tokenhub.itcast.cn/v1"
+DEFAULT_BASE = os.environ.get("ETOS_LLM_ENDPOINT", "").replace("/chat/completions", "")
 DEFAULT_MODEL = "deepseek-v4.1-flash"
 
 SYS_PROMPT = (

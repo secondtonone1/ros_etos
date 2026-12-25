@@ -40,6 +40,11 @@ SkillServer::SkillServer(const std::string & node_name, const std::string & robo
   ttl_assumed_sec_ = declare_parameter<double>("ttl_assumed_sec", 60.0);
     // 鉴权：与租约服务端/物体世界共享的令牌（为空则不带 token，服务端也就不会启用鉴权）
     auth_token_ = declare_parameter<std::string>("auth_token", std::getenv("ETOS_AUTH_TOKEN") ? std::getenv("ETOS_AUTH_TOKEN") : "");
+    if (auth_token_ == "etos-demo-token-2026") {
+      // 公开仓库里的演示默认值：任何人都知道，只能用于演示。
+      RCLCPP_WARN(get_logger(),
+                  "正在使用公开的演示令牌（etos-demo-token-2026）—— 生产/公网必须换掉");
+    }
 
   const auto validate_name =
       declare_parameter<std::string>("validate_service", "/validate_lease");
@@ -160,12 +165,14 @@ void SkillServer::renew_active_leases() {
     req->ttl_sec = info.ttl;
     std::lock_guard<std::mutex> lk(validate_mtx_);
     auto future = renew_client_->async_send_request(req);
-    if (future.wait_for(std::chrono::milliseconds(
+    auto sf = future.future.share();
+    pending_renews_.keep(sf);   // 超时也不丢（见 etos_interfaces/future_bag.hpp）
+    if (sf.wait_for(std::chrono::milliseconds(
             static_cast<int>(lease_check_timeout_ms_))) != std::future_status::ready) {
       RCLCPP_WARN(get_logger(), "续租超时: %s", lease_id.c_str());
       continue;
     }
-    auto resp = future.get();
+    auto resp = sf.get();
     if (resp->ok) {
       std::lock_guard<std::mutex> lk2(active_lease_mtx_);
       auto it = active_leases_.find(lease_id);
@@ -254,7 +261,9 @@ std::string SkillServer::validate_lease(const std::string & lease_id, uint32_t e
   req->lease_id = lease_id;
   req->epoch = epoch;
   auto future = validate_client_->async_send_request(req);
-  if (future.wait_for(std::chrono::milliseconds(
+  auto sf = future.future.share();
+  pending_validates_.keep(sf);   // 超时也不丢（见 etos_interfaces/future_bag.hpp）
+  if (sf.wait_for(std::chrono::milliseconds(
           static_cast<int>(lease_check_timeout_ms_))) != std::future_status::ready) {
     if (lease_check_fail_closed_) {
       RCLCPP_ERROR(get_logger(), "[%s] 复核超时，按 fail-closed 拒绝执行", robot_id_.c_str());
@@ -263,7 +272,7 @@ std::string SkillServer::validate_lease(const std::string & lease_id, uint32_t e
     RCLCPP_WARN(get_logger(), "[%s] 复核超时，放行（fail-open）", robot_id_.c_str());
     return "";
   }
-  auto resp = future.get();
+  auto resp = sf.get();
   if (resp->valid) {
     return "";
   }
@@ -348,7 +357,9 @@ void SkillServer::push_held_object_positions() {
     req->pose_name = "";
     req->x = here.first;
     req->y = here.second;
-    acquire_object_client_->async_send_request(req);   // 不等结果
+    // 不等结果，但 future 必须登记：晚到的响应不能让 executor 线程抛异常。
+    pending_object_acquires_.keep(
+        acquire_object_client_->async_send_request(req).future.share());
   }
 }
 
@@ -698,12 +709,14 @@ bool SkillServer::acquire_object(const std::string & object_id, const std::strin
   {
     std::lock_guard<std::mutex> lk(validate_mtx_);
     auto fut = acquire_object_client_->async_send_request(req);
-    if (fut.wait_for(std::chrono::milliseconds(
+    auto sf = fut.future.share();
+    pending_object_acquires_.keep(sf);   // 超时也不丢（见 etos_interfaces/future_bag.hpp）
+    if (sf.wait_for(std::chrono::milliseconds(
             static_cast<int>(lease_check_timeout_ms_))) != std::future_status::ready) {
       err = "object_service_timeout";
       return false;
     }
-    auto resp = fut.get();
+    auto resp = sf.get();
     if (!resp->granted) {
       err = resp->reason + (resp->holder_robot.empty() ? "" : ":" + resp->holder_robot);
       return false;
@@ -727,7 +740,9 @@ void SkillServer::release_object(const std::string & object_id, uint32_t epoch) 
   req->x = here.first;
   req->y = here.second;
   req->pose_name = "";
-  release_object_client_->async_send_request(req);
+  // 不等结果，但 future 必须登记（同 acquire：晚到的响应不能抛到 executor 线程）。
+  pending_object_releases_.keep(
+      release_object_client_->async_send_request(req).future.share());
 }
 
 std::string SkillServer::run(const SkillContext & ctx) {

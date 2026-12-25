@@ -1,0 +1,40 @@
+# 构建产物（colcon）
+build/
+install/
+log/
+etos_ws/build/
+etos_ws/install/
+etos_ws/log/
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+
+# 本机私有配置（绝不要提交）
+tools/.vm_env
+.etos_llm_env
+*.env
+.env
+*.key
+*.pem
+id_rsa*
+*.ppk
+
+# 临时/备份
+tools/_*
+*.bak
+*~
+*.orig
+*.rej
+
+# 编辑器与系统
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+
+# 打包快照
+*.zip

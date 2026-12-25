@@ -155,12 +155,14 @@ class CompilerNode(Node):
         # 加环境变量这一层是因为单独 `ros2 run etos_compiler compiler_node`
         # 不会加载 llm.yaml，会静默退回公网默认地址 —— 表现为"密钥无效(401)"，
         # 实际是端点错了。让环境变量兜底，少一个坑。
-        self.llm_endpoint = self.declare_parameter(
-            "llm_endpoint",
-            os.environ.get(
-                "ETOS_LLM_ENDPOINT", "https://api.openai.com/v1/chat/completions"
-            ),
-        ).value
+        # 端点解析：非空的 ros 参数 > 环境变量 > 内置默认。
+        # 配置里默认留空，是为了让公开仓库不携带任何内网地址；
+        # 本机真实端点写在 ~/.etos_llm_env（ETOS_LLM_ENDPOINT）。
+        self.llm_endpoint = (
+            self.declare_parameter("llm_endpoint", "").value
+            or os.environ.get("ETOS_LLM_ENDPOINT")
+            or "https://api.openai.com/v1/chat/completions"
+        )
         self.llm_model = self.declare_parameter(
             "llm_model", os.environ.get("ETOS_LLM_MODEL", "gpt-4o-mini")
         ).value

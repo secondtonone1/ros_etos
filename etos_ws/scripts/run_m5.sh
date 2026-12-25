@@ -6,6 +6,7 @@ source install/setup.bash
 # 统一清理（见 lib_clean.sh 顶部说明）：起栈前先确认环境干净，
 # 否则残留进程 / /dev/shm 陈旧段会让"节点起了但互相看不见"。
 . "$(dirname "${BASH_SOURCE[0]}")/lib_clean.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib_demo.sh"   # 用它的 wait_pid（超时保护）
 clean_env
 
 WS=$HOME/workspace/etos_ws/install
@@ -44,7 +45,9 @@ HA=$!
 sleep 3
 echo ">>> kill robot_b"
 kill_robot robot_b
-wait $HA 2>/dev/null
+# 不要裸 wait：万一 CLI 没收到 action 结果（实测偶发），裸 wait 会一直挂住，
+# 整个用例超时被杀、报告也出不来。给个上限，超时就用事件流继续。
+wait_pid "$HA" 60 || echo "  （action CLI 未在 60s 内返回，改用事件流继续）"
 grep -aE "success:|status:" /tmp/m5_ha.log | tail -2
 
 sleep 2

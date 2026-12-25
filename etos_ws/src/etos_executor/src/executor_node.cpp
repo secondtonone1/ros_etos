@@ -25,6 +25,7 @@
 #include <rclcpp_action/rclcpp_action.hpp>
 
 #include "etos_json.hpp"
+#include "future_bag.hpp"
 #include "etos_interfaces/action/execute_mission.hpp"
 #include "etos_interfaces/action/execute_skill.hpp"
 #include "etos_interfaces/msg/mission_event.hpp"
@@ -237,11 +238,13 @@ class MissionExecutor : public rclcpp::Node {
     req->robot_id = robot_id_;
     req->ttl_sec = lease_ttl_;
     auto fut = acquire_client_->async_send_request(req);
-    if (fut.wait_for(5s) != std::future_status::ready) {
+    auto sf = fut.future.share();   // 超时也不丢（见 etos_interfaces/future_bag.hpp）
+    pending_acquires_.keep(sf);
+    if (sf.wait_for(5s) != std::future_status::ready) {
       err = "lease acquire timeout";
       return false;
     }
-    auto resp = fut.get();
+    auto resp = sf.get();
     if (!resp->granted) {
       err = "lease denied: " + resp->reason;
       return false;
@@ -259,7 +262,9 @@ class MissionExecutor : public rclcpp::Node {
 
     req->token = auth_token_;
     req->lease_id = lease_id;
-    release_client_->async_send_request(req);
+    // 以前是 fire-and-forget：丢掉 future 后，晚到的响应会让 rclcpp 在 executor
+    // 线程抛 "client will not receive response" → 整个进程 terminate。
+    pending_releases_.keep(release_client_->async_send_request(req).future.share());
   }
 
   bool compile(const std::string & instruction, etos_interfaces::msg::TaskGraph & out,
@@ -271,12 +276,14 @@ class MissionExecutor : public rclcpp::Node {
     auto req = std::make_shared<etos_interfaces::srv::CompileMission::Request>();
     req->instruction = instruction;
     auto future = compile_client_->async_send_request(req);
-    if (future.wait_for(std::chrono::milliseconds(
+    auto sf = future.future.share();
+    pending_compiles_.keep(sf);
+    if (sf.wait_for(std::chrono::milliseconds(
             static_cast<int>(compile_timeout_ * 1000))) != std::future_status::ready) {
       err = "compiler timeout";
       return false;
     }
-    auto resp = future.get();
+    auto resp = sf.get();
     if (!resp->success) {
       err = resp->error_detail;
       return false;
@@ -575,6 +582,15 @@ class MissionExecutor : public rclcpp::Node {
   std::string auth_token_;
   rclcpp::Client<etos_interfaces::srv::AcquireLease>::SharedPtr acquire_client_;
   rclcpp::Client<etos_interfaces::srv::ReleaseLease>::SharedPtr release_client_;
+  // 在飞请求的 future 收集器：**超时/不等结果也不能丢**，
+  // 否则服务端晚到的响应会让 rclcpp 在 executor 线程抛
+  // "client will not receive response" → terminate（见 etos_interfaces/future_bag.hpp）。
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::CompileMission>>
+      pending_compiles_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::AcquireLease>>
+      pending_acquires_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::ReleaseLease>>
+      pending_releases_;
   rclcpp::Publisher<etos_interfaces::msg::MissionEvent>::SharedPtr events_pub_;
   rclcpp_action::Server<ExecuteMission>::SharedPtr mission_server_;
 };

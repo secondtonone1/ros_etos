@@ -59,7 +59,7 @@ from etos_compiler.validator import (  # noqa: E402
     load_schemas,
 )
 
-DEFAULT_BASE = "https://tokenhub.itcast.cn/v1"
+DEFAULT_BASE = os.environ.get("ETOS_LLM_ENDPOINT", "").replace("/chat/completions", "")
 DEFAULT_MODEL = "deepseek-v4.1-flash"
 MAX_REPAIR = 2
 ROBOT = "robot_a"

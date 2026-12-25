@@ -12,6 +12,13 @@ WS=$HOME/workspace/etos_ws/install
 cleanup
 sleep 1
 
+# 本机密钥/端点：优先用 ~/.etos_llm_env（与 demo/regression 一致），
+# 这样 llm.yaml 里可以放心留空端点。
+if [ -f "$HOME/.etos_llm_env" ]; then
+    # shellcheck disable=SC1091
+    . "$HOME/.etos_llm_env"
+fi
+
 if [ -z "$OPENAI_API_KEY" ]; then
     echo "缺少 OPENAI_API_KEY，先 export 再跑"
     exit 2

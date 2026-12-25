@@ -28,6 +28,7 @@
 #include <rclcpp_action/rclcpp_action.hpp>
 
 #include "etos_json.hpp"
+#include "future_bag.hpp"
 #include "etos_interfaces/action/execute_mission.hpp"
 #include "etos_interfaces/action/execute_skill.hpp"
 #include "etos_interfaces/msg/mission_event.hpp"
@@ -167,12 +168,15 @@ class Scheduler : public rclcpp::Node {
     auto req = std::make_shared<etos_interfaces::srv::CompileMission::Request>();
     req->instruction = instruction;
     auto f = compile_client_->async_send_request(req);
-    if (f.wait_for(std::chrono::milliseconds(
+    // .share() 会转移所有权：先拿到 shared_future，登记 + 等待/取值都用它。
+    auto sf = f.future.share();
+    pending_compiles_.keep(sf);
+    if (sf.wait_for(std::chrono::milliseconds(
             static_cast<int>(compile_timeout_ * 1000))) != std::future_status::ready) {
       err = "compiler timeout";
       return false;
     }
-    auto resp = f.get();
+    auto resp = sf.get();
     if (!resp->success) {
       err = resp->error_detail;
       return false;
@@ -196,11 +200,13 @@ class Scheduler : public rclcpp::Node {
     req->robot_id = robot;
     req->ttl_sec = lease_ttl_;
     auto f = acquire_client_->async_send_request(req);
-    if (f.wait_for(5s) != std::future_status::ready) {
+    auto sf = f.future.share();
+    pending_acquires_.keep(sf);
+    if (sf.wait_for(5s) != std::future_status::ready) {
       err = "lease acquire timeout";
       return false;
     }
-    auto resp = f.get();
+    auto resp = sf.get();
     if (!resp->granted) {
       err = "lease denied: " + resp->reason;
       return false;
@@ -334,8 +340,10 @@ class Scheduler : public rclcpp::Node {
       req->params_json = node.params_json;
       req->target_pose = node.target_pose;
       auto f = client->async_send_request(req);
-      if (f.wait_for(2s) != std::future_status::ready) continue;
-      auto resp = f.get();
+      auto sf = f.future.share();
+      pending_bids_.keep(sf);
+      if (sf.wait_for(2s) != std::future_status::ready) continue;
+      auto resp = sf.get();
       Bid b;
       b.robot_id = robot;
       b.feasible = resp->feasible;
@@ -384,10 +392,12 @@ class Scheduler : public rclcpp::Node {
     auto req = std::make_shared<etos_interfaces::srv::QueryObject::Request>();
     req->object_id = object_id;
     auto fut = query_object_client_->async_send_request(req);
-    if (fut.wait_for(3s) != std::future_status::ready) {
+    auto sf = fut.future.share();
+    pending_queries_.keep(sf);
+    if (sf.wait_for(3s) != std::future_status::ready) {
       return nullptr;
     }
-    return fut.get();
+    return sf.get();
   }
 
   /// carrier 丢失后的最小重规划：到物体所在位置，重新把它拿起来。
@@ -889,6 +899,15 @@ class Scheduler : public rclcpp::Node {
   std::mutex lease_mtx_;
   std::vector<rclcpp::Client<etos_interfaces::srv::ReleaseLease>::SharedFuture>
       pending_releases_;
+  // 在飞请求的 future 收集器：超时也不能丢（见 etos_interfaces/future_bag.hpp）。
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::CompileMission>>
+      pending_compiles_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::AcquireLease>>
+      pending_acquires_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::RequestBid>>
+      pending_bids_;
+  etos_interfaces::FutureBag<rclcpp::Client<etos_interfaces::srv::QueryObject>>
+      pending_queries_;
   rclcpp::Publisher<etos_interfaces::msg::MissionEvent>::SharedPtr events_pub_;
   rclcpp::Subscription<etos_interfaces::msg::RobotStatus>::SharedPtr heartbeat_sub_;
   rclcpp_action::Server<ExecuteMission>::SharedPtr server_;

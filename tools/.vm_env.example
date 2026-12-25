@@ -1,0 +1,10 @@
+# 本机 VM 连接配置（模板）。
+#
+# 用法：复制成 tools/.vm_env 再填真实值 —— 那个文件已在 .gitignore 里，不会进仓库。
+#     cp tools/.vm_env.example tools/.vm_env
+#
+# 也可以不改文件，直接用环境变量（优先级高于本文件）：
+#     ETOS_VM_HOST / ETOS_VM_USER / ETOS_VM_PASS
+ETOS_VM_HOST=192.168.0.100
+ETOS_VM_USER=your-user
+ETOS_VM_PASS=your-password

@@ -6,6 +6,7 @@ source install/setup.bash
 # 统一清理（见 lib_clean.sh 顶部说明）：起栈前先确认环境干净，
 # 否则残留进程 / /dev/shm 陈旧段会让"节点起了但互相看不见"。
 . "$(dirname "${BASH_SOURCE[0]}")/lib_clean.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib_demo.sh"   # wait_pid
 clean_env
 
 WS=$HOME/workspace/etos_ws/install
@@ -70,7 +71,8 @@ for _ in $(seq 1 48); do
     sleep 0.25
 done
 
-wait $NAV $GRASP 2>/dev/null
+# 不裸 wait：ros2 CLI 偶发收不到 action 结果（实测挂死），超时就改用事件流。
+wait_pid "$NAV" 90; wait_pid "$GRASP" 90
 echo "--- 导航结果 ---"
 grep -aE "status:|success:" /tmp/m2_nav.log | tail -2
 echo "--- 抓取结果（应成功，但排队等了约 1.6s）---"
@@ -90,7 +92,7 @@ ros2 action send_goal /etos_executor/execute_mission $MISSION \
   > /tmp/m2_high.log 2>&1
 echo "--- 高优先级任务（应 SUCCEEDED）---"
 grep -aE "success:|status:" /tmp/m2_high.log | tail -3
-wait $LOW 2>/dev/null
+wait_pid "$LOW" 90   # 同上：CLI 偶发不返回，不阻塞整条用例
 echo "--- 低优先级任务（应 ABORTED / preempted）---"
 grep -aE "success:|status:|preempt" /tmp/m2_low.log | tail -3
 

@@ -8,6 +8,7 @@ source install/setup.bash
 # 统一清理（见 lib_clean.sh 顶部说明）：起栈前先确认环境干净，
 # 否则残留进程 / /dev/shm 陈旧段会让"节点起了但互相看不见"。
 . "$(dirname "${BASH_SOURCE[0]}")/lib_clean.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib_demo.sh"   # wait_pid
 clean_env
 
 cleanup; sleep 1
@@ -39,7 +40,7 @@ sleep 2.5
 A=$(peek); echo "  t=2.5s  $A"
 sleep 3
 B=$(peek); echo "  t=5.5s  $B"
-wait $GPID 2>/dev/null
+wait_pid "$GPID" 150  # 同上：CLI 偶发不返回，不阻塞用例
 grep -aE "success:|status:" /tmp/rn_goal.log | tail -2 | sed 's/^/  /'
 
 echo

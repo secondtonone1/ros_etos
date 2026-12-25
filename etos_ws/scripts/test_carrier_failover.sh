@@ -73,7 +73,7 @@ run_phase() {
     none) : ;;
   esac
 
-  wait $GOAL 2>/dev/null
+  wait_pid "$GOAL" 150  # 同上：CLI 偶发不返回，不阻塞用例
   RES=$(grep -aE "success:" "$DIR/goal.log" | tail -1 | tr -d ' ')
   echo "================ 场景 $PHASE : ${RES:-无结果} ================"
   echo "--- 任务节点归属 ---"

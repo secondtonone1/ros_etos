@@ -6,6 +6,7 @@ source install/setup.bash
 # 统一清理（见 lib_clean.sh 顶部说明）：起栈前先确认环境干净，
 # 否则残留进程 / /dev/shm 陈旧段会让"节点起了但互相看不见"。
 . "$(dirname "${BASH_SOURCE[0]}")/lib_clean.sh"
+. "$(dirname "${BASH_SOURCE[0]}")/lib_demo.sh"   # wait_pid
 clean_env
 
 WS=$HOME/workspace/etos_ws/install
@@ -62,7 +63,7 @@ HA=$!
 sleep 3
 echo ">>> kill robot_b"
 kill_robot robot_b
-wait $HA 2>/dev/null
+wait_pid "$HA" 120   # CLI 偶发收不到结果：超时就继续（断言仍读事件流）
 grep -aE "success:|status:|report_json" /tmp/m3_ha.log | tail -4
 echo "--- 该任务的节点级事件（看是否有失败后重拍）---"
 grep -a "m3_ha" -A3 /tmp/m3_events.log | grep -aE "mission_id: m3_ha|node_id: n2|event_type|robot" | tail -16

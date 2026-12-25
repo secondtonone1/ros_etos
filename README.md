@@ -160,8 +160,13 @@ LLM：任何 OpenAI 兼容接口（示例用公司网关，密钥只走环境变
 Python 依赖：rclpy、matplotlib（画图）、Pillow（生成 GIF）
 ```
 
-两个小坑：`colcon` 不在非交互 shell 的 PATH → 用 `~/.local/bin/colcon`；
-每条命令都要先 `source /opt/ros/humble/setup.bash`。
+三个小坑：
+
+1. `colcon` 不在非交互 shell 的 PATH → 用 `~/.local/bin/colcon`；
+2. 每条命令都要先 `source /opt/ros/humble/setup.bash`；
+3. **换行必须是 LF**：本项目在 Windows 编辑、在 Ubuntu 运行，仓库根目录的
+   `.gitattributes` 已声明 `* text=auto eol=lf`（脚本带 CRLF 拷到 Linux 会报
+   `bad interpreter: /bin/bash^M`）。
 
 ---
 

@@ -1,0 +1,31 @@
+# 换行统一：仓库内一律 LF。
+#
+# 为什么需要它：本项目在 Windows 上编辑、在 Ubuntu(ROS 2) 上运行。
+# 若 Windows 侧 core.autocrlf=true 且没有本文件，检出时会得到 CRLF，
+# 拷到 Linux 后会出现：
+#   bash: ./scripts/xxx.sh: /bin/bash^M: bad interpreter
+#   syntax error near unexpected token `$'\r''
+# 这里显式声明：文本文件按 LF 存、按 LF 检出；二进制文件不做任何转换。
+* text=auto eol=lf
+
+# 二进制（Git 不要试图当文本处理）
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.zip  binary
+*.pptx binary
+*.docx binary
+*.xlsx binary
+
+# 明确按文本处理、且必须是 LF 的类型（脚本/源码/文档）
+*.sh    text eol=lf
+*.py    text eol=lf
+*.cpp   text eol=lf
+*.hpp   text eol=lf
+*.md    text eol=lf
+*.yaml  text eol=lf
+*.yml   text eol=lf
+*.txt   text eol=lf

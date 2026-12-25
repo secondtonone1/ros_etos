@@ -151,21 +151,21 @@ class TestIneligibleFlash(unittest.TestCase):
 
 
 class TestLostCarStyle(unittest.TestCase):
-    """失联车画成半透明幽灵、不画箭头 —— 否则会和接管的活车重叠成\"绿色没了\"。"""
+    """失联车画成半透明幽灵、不画轮子 —— 否则会和接管的活车重叠成\"绿色没了\"。"""
 
-    def test_lost_is_translucent_and_hides_arrow(self):
+    def test_lost_is_translucent_and_hides_wheels(self):
         st = car_style("lost")
         self.assertLess(st["color"][3], 0.5, "失联车必须半透明，不能盖住活车")
-        self.assertFalse(st["draw_arrow"], "失联车不要再画细箭头（会被当成红线）")
         self.assertFalse(st["draw_wheels"])
         self.assertIn("失联", st["label_suffix"])
+        self.assertNotIn("draw_arrow", st, "朝向箭头已彻底删除，样式表里不该再有这个开关")
 
-    def test_alive_cars_keep_arrow_and_wheels(self):
+    def test_alive_cars_keep_wheels(self):
         for state in ("idle", "busy", "ineligible", "preempt"):
             st = car_style(state)
-            self.assertTrue(st["draw_arrow"], state)
             self.assertTrue(st["draw_wheels"], state)
             self.assertEqual(st["label_suffix"], "")
+            self.assertNotIn("draw_arrow", st, state)
 
     def test_lost_color_does_not_hide_active_green(self):
         """失联车透明度足够低，活车的绿才能透出来。"""

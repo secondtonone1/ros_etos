@@ -156,18 +156,16 @@ def flash_color(now: float, flash_until: float, state: str):
 def car_style(state: str) -> dict:
     """车的外观策略。把"失联车怎么画"从绘制函数里拆出来，方便单测。
 
-    失联车：半透明 + 不画箭头/轮子，只留车身和 ✗ 标签。
-    以前整台车（含细箭头）实心变红：箭头细得像一根红线，而且和接管的活车
-    重叠时会把绿色完全盖住。
+    失联车：半透明 + 不画轮子，只留车身和 ✗ 标签。
+    （2026-12 起连"朝向箭头"也彻底删掉了，见 _car() 里的说明。）
     """
     if state == "lost":
         return {
             "color": C_LOST_FADE,
-            "draw_arrow": False,
             "draw_wheels": False,
             "label_suffix": "  ✗ 失联",
         }
-    return {"color": None, "draw_arrow": True, "draw_wheels": True, "label_suffix": ""}
+    return {"color": None, "draw_wheels": True, "label_suffix": ""}
 
 
 def world_boxes(world_objects: dict) -> list:
@@ -329,16 +327,13 @@ class VizNode(Node):
             dm.action = Marker.DELETE
             ms.append(dm)
 
-        if style["draw_arrow"]:
-            arrow = self._marker("car", base_id + 2, Marker.ARROW,
-                                 (0.05, 0.10, 0.06), color, (x, y, BODY_H * 2.2))
-            arrow.points = [
-                Point(x=x, y=y, z=BODY_H * 2.2),
-                Point(x=x + CAR_LEN * 0.55, y=y, z=BODY_H * 2.2),
-            ]
-            ms.append(arrow)
-        else:
-            drop(base_id + 2)
+        # 朝向箭头：已删除。
+        # 原来每台车都画一个 ARROW（0.05 x 0.34，悬在车顶上方 0.26m）表示车头朝向：
+        #   - 这个仿真里车不会转向（心跳只有 x,y，没有 yaw），箭头永远指 +x，没有信息量；
+        #   - 执行中车身变绿时，它看起来就是车旁边多了一条绿色小横线，容易被当成异常；
+        #   - 历史上它还制造过细红箭头像一根闪着的红线的误解（失联车才特意不画它）。
+        # 现在统一 drop：不再画，同时把 RViz 里可能残留的旧箭头删掉（RViz 不会自动清）。
+        drop(base_id + 2)
 
         if style["draw_wheels"]:
             for k, (dx, dy) in enumerate([

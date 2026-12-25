@@ -180,8 +180,12 @@ class Timeline:
         return best
 
 
-def draw_car(d: ImageDraw.ImageDraw, x, y, color, heading=0.0, scale=1.0):
-    """画一辆小车：车身 + 车顶 + 四个轮子 + 朝向三角。"""
+def draw_car(d: ImageDraw.ImageDraw, x, y, color, scale=1.0):
+    """画一辆小车：车身 + 车顶 + 四个轮子。
+
+    朝向三角已删除（与 RViz 保持一致）：仿真里车不转向，三角永远指 +x，
+    没有信息量，反而像车旁边多了一条小横线。
+    """
     L, W = 34 * scale, 22 * scale
     # 车身
     d.rounded_rectangle([x - L / 2, y - W / 2, x + L / 2, y + W / 2],
@@ -195,10 +199,6 @@ def draw_car(d: ImageDraw.ImageDraw, x, y, color, heading=0.0, scale=1.0):
         d.ellipse([x + dx - 4 * scale, y + dy - 4 * scale,
                    x + dx + 4 * scale, y + dy + 4 * scale],
                   fill=(45, 48, 52))
-    # 朝向三角
-    tip = (x + L / 2 + 8 * scale, y)
-    d.polygon([(x + L / 2 - 2, y - 5 * scale), (x + L / 2 - 2, y + 5 * scale), tip],
-              fill=color, outline=(60, 66, 74))
 
 
 def render(args) -> int:

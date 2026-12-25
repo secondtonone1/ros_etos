@@ -117,6 +117,47 @@ SkillServer::SkillServer(const std::string & node_name, const std::string & robo
   // （与心跳同一次采样，见那里的注释）。
 }
 
+
+namespace {
+
+// goal 终结的兜底包装。
+//
+// 为什么需要（实测）：每个 goal 跑在 detached 线程里；进程收到 SIGTERM（演示里
+// pkill 一台车）时 rclcpp 已经 shutdown，线程随后再 gh->succeed/abort 就会
+// 抛 `Asked to publish result for goal that does not exist`；detached 线程
+// 没人接异常 → std::terminate → 进程带着 scary 日志 abort（exit -6）。
+// 进程正在退出时结果发不出去并不影响任何判定（客户端自己也会断），
+// 但**不能因此崩**。
+template<typename Gh, typename Res>
+void safe_succeed(const Gh & gh, const Res & res) {
+  if (!gh || !rclcpp::ok() || !gh->is_active()) return;
+  try {
+    gh->succeed(res);
+  } catch (const std::exception &) {
+    // 正在关闭：忽略
+  }
+}
+
+template<typename Gh, typename Res>
+void safe_abort(const Gh & gh, const Res & res) {
+  if (!gh || !rclcpp::ok() || !gh->is_active()) return;
+  try {
+    gh->abort(res);
+  } catch (const std::exception &) {
+  }
+}
+
+template<typename Gh, typename Res>
+void safe_canceled(const Gh & gh, const Res & res) {
+  if (!gh || !rclcpp::ok() || !gh->is_active()) return;
+  try {
+    gh->canceled(res);
+  } catch (const std::exception &) {
+  }
+}
+
+}  // namespace
+
 std::string SkillServer::uuid_str(const rclcpp_action::GoalUUID & uuid) {
   std::string s;
   s.reserve(uuid.size());
@@ -526,7 +567,7 @@ void SkillServer::on_accepted(std::shared_ptr<GoalHandle> gh) {
       result->error_detail = "资源申请超时或被取消";
       RCLCPP_WARN(get_logger(), "[%s] %s 等待资源失败", robot_id_.c_str(),
                   goal->skill_name.c_str());
-      gh->abort(result);
+      safe_abort(gh, result);
       return;
     }
     const auto waited_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
@@ -552,7 +593,7 @@ void SkillServer::on_accepted(std::shared_ptr<GoalHandle> gh) {
       RCLCPP_WARN(get_logger(), "[%s] %s 放弃执行：epoch %u 落后于本地已见 %u",
                   robot_id_.c_str(), goal->skill_name.c_str(), goal->epoch, last_epoch_);
       locks_->release(owner);
-      gh->abort(result);
+      safe_abort(gh, result);
       return;
     }
     const std::string lease_err = validate_lease(goal->lease_id, goal->epoch);
@@ -563,7 +604,7 @@ void SkillServer::on_accepted(std::shared_ptr<GoalHandle> gh) {
       RCLCPP_WARN(get_logger(), "[%s] %s 放弃执行：租约已失效（%s）",
                   robot_id_.c_str(), goal->skill_name.c_str(), lease_err.c_str());
       locks_->release(owner);
-      gh->abort(result);
+      safe_abort(gh, result);
       return;
     }
     // 复核通过才提交 epoch 下限（check-then-commit）：
@@ -587,7 +628,7 @@ void SkillServer::on_accepted(std::shared_ptr<GoalHandle> gh) {
         RCLCPP_WARN(get_logger(), "[%s] %s 重复调用同一张租约，直接返回上次结果（幂等）",
                     robot_id_.c_str(), goal->skill_name.c_str());
         locks_->release(owner);
-        gh->succeed(result);
+        safe_succeed(gh, result);
         return;
       }
     }
@@ -639,7 +680,7 @@ void SkillServer::on_accepted(std::shared_ptr<GoalHandle> gh) {
                     robot_id_.c_str(), ctx.skill_name.c_str(),
                     ctx.object_id.c_str(), oerr.c_str());
         locks_->release(owner);
-        gh->abort(result);
+        safe_abort(gh, result);
         return;
       }
       {
@@ -677,9 +718,9 @@ void SkillServer::on_accepted(std::shared_ptr<GoalHandle> gh) {
       result->success = false;
       result->error_code = 5;
       result->error_detail = "canceled";
-      gh->canceled(result);
+      safe_canceled(gh, result);
     } else {
-      gh->succeed(result);
+      safe_succeed(gh, result);
     }
   }).detach();
 }

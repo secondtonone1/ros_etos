@@ -12,11 +12,20 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <exception>
 #include <memory>
 #include <string>
 #include <thread>
 
 #include "etos_skill/skill_server.hpp"
+
+#ifdef __has_include
+#if __has_include(<execinfo.h>)
+#include <execinfo.h>
+#define ETOS_HAVE_BACKTRACE 1
+#endif
+#endif
 
 using namespace std::chrono_literals;
 
@@ -180,7 +189,26 @@ std::string release(const etos_skill::SkillContext & ctx) {
 
 }  // namespace
 
+/// std::terminate 兜底：打印调用栈再 abort。
+///
+/// 为什么留着：2026-12 实测"pkill 一台演示车"时进程会带着
+/// `Asked to publish result for goal that does not exist` 异常 abort（exit -6），
+/// 但 rclcpp_action 内部抛出，光看图猜不到是谁调用的。有这个钩子能直接看到帧。
+/// 正常运行的进程不会走到这里。
+extern "C" void etos_terminate_handler() {
+  std::fprintf(stderr, "[mock_skills] std::terminate —— 调用栈：\n");
+#ifdef ETOS_HAVE_BACKTRACE
+  void * frames[32];
+  const int n = backtrace(frames, 32);
+  backtrace_symbols_fd(frames, n, 2);
+#else
+  std::fprintf(stderr, "  （本平台没有 execinfo，无法打印调用栈）\n");
+#endif
+  std::abort();
+}
+
 int main(int argc, char ** argv) {
+  std::set_terminate(etos_terminate_handler);
   rclcpp::init(argc, argv);
 
   auto node = std::make_shared<etos_skill::SkillServer>("mock_skills", "robot_a");

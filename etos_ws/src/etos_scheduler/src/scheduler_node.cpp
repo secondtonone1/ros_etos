@@ -46,6 +46,31 @@ using namespace std::chrono_literals;
 
 // JSON 转义统一在 etos_interfaces/json.hpp（早期这里是各自的一份实现）
 
+namespace {
+
+// 同 skill_server：进程关闭时 goal handle 可能已失效，rclcpp_action 会抛
+// "Asked to publish result for goal that does not exist"，而调度器的工作线程
+// 没人接 → terminate（实测崩过）。统一兜底：关闭中/已终结/异常都安静返回。
+template<typename Gh, typename Res>
+void gh_succeed(const Gh & gh, const Res & res) {
+  if (!gh || !rclcpp::ok() || !gh->is_active()) return;
+  try {
+    gh->succeed(res);
+  } catch (const std::exception &) {
+  }
+}
+
+template<typename Gh, typename Res>
+void gh_abort(const Gh & gh, const Res & res) {
+  if (!gh || !rclcpp::ok() || !gh->is_active()) return;
+  try {
+    gh->abort(res);
+  } catch (const std::exception &) {
+  }
+}
+
+}  // namespace
+
 class Scheduler : public rclcpp::Node {
  public:
   using ExecuteMission = etos_interfaces::action::ExecuteMission;
@@ -807,7 +832,7 @@ class Scheduler : public rclcpp::Node {
         result->success = false;
         result->report_json =
             std::string("{\"stage\":\"parse\",\"error\":") + jq(err) + "}";
-        gh->abort(result);
+        gh_abort(gh, result);
         return;
       }
       emit(mission, "", "", "parse_ok", "{}");
@@ -837,7 +862,7 @@ class Scheduler : public rclcpp::Node {
       if (gh->is_canceling()) {
         result->success = false;
         result->report_json = R"({"stage":"executing","error":"canceled"})";
-        gh->abort(result);
+        gh_abort(gh, result);
         return;
       }
 
@@ -857,7 +882,7 @@ class Scheduler : public rclcpp::Node {
       if (ready.empty()) {
         result->success = false;
         result->report_json = R"({"stage":"graph","error":"deadlock_or_cycle"})";
-        gh->abort(result);
+        gh_abort(gh, result);
         return;
       }
 
@@ -913,9 +938,9 @@ class Scheduler : public rclcpp::Node {
     set_phase("done", "", 1.0F);
     emit(mission, "", "", result->success ? "mission_succeeded" : "mission_failed", report.str());
     if (result->success) {
-      gh->succeed(result);
+      gh_succeed(gh, result);
     } else {
-      gh->abort(result);
+      gh_abort(gh, result);
     }
   }
 

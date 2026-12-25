@@ -270,7 +270,8 @@ class Scheduler : public rclcpp::Node {
   bool auction(const etos_interfaces::msg::TaskNode & node, const std::set<std::string> & exclude,
                Bid & winner, std::string & detail, const std::string & mission = "") {
     std::vector<std::string> candidates;
-    std::vector<std::string> skipped;      // 有能力不足被过滤掉的机器人
+    // (机器人, 原因)：能力不足 / 不能完成整条亲和链 —— 都会上报成 bid_skipped
+    std::vector<std::pair<std::string, std::string>> skipped;
     // 亲和性：同一物体操作链必须由同一台车执行。
     // 否则会出现「没拿箱子的车跑到门口」—— 它赢了 navigate_to(door)，箱子还在原车上。
     std::string bound;
@@ -278,6 +279,13 @@ class Scheduler : public rclcpp::Node {
       std::lock_guard<std::mutex> lk(mtx_);
       auto it = affinity_owner_.find(affinity_key(mission, node.affinity));
       if (it != affinity_owner_.end()) bound = it->second;
+    }
+    // 这条亲和链需要的全部技能（由派发前从任务图里统计，见 affinity_chain_skills_）
+    std::set<std::string> required;
+    if (!node.affinity.empty() && bound.empty()) {
+      std::lock_guard<std::mutex> lk(mtx_);
+      auto it = affinity_chain_skills_.find(affinity_key(mission, node.affinity));
+      if (it != affinity_chain_skills_.end()) required = it->second;
     }
     {
       std::lock_guard<std::mutex> lk(mtx_);
@@ -291,11 +299,30 @@ class Scheduler : public rclcpp::Node {
           // 从第一个节点起就被绑定给同一台车的任务，其余车根本走不到这里，
           // 事件流里永远没有 bid_skipped —— 现场就看不到"没机械臂的车竞选失败"
           // 的黄闪（实测踩过）。上报能力不足只是给可视化用，不改变选择结果。
-          if (exclude.count(id) == 0) skipped.push_back(id);
+          if (exclude.count(id) == 0) skipped.emplace_back(id, "no_capability");
           continue;
         }
         if (exclude.count(id)) continue;
         if (!bound.empty() && id != bound) continue;   // 已绑定给别的车
+        // 还没定这条亲和链的车时：只让"能完成整条链"的车中标。
+        // 为什么必须这样（2026-12 用户实测）：链的第一台车是按单节点代价选的，
+        // 结果"没有机械臂的车"赢了 navigate_to，整条搬运链就被绑到它身上，
+        // 到 grasp 必然 carrier_lost；重规划再找车时又受绑定限制 → 直接失败。
+        // 实测那次的失败链：robot_c 中标 n1 → n3 grasp carrier_lost →
+        // recover_nav: auction failed: no_feasible_bid → mission_failed。
+        if (bound.empty() && !required.empty()) {
+          bool chain_ok = true;
+          for (const auto & s : required) {
+            if (info.skills.count(s) == 0) {
+              chain_ok = false;
+              break;
+            }
+          }
+          if (!chain_ok) {
+            if (exclude.count(id) == 0) skipped.emplace_back(id, "no_capability_chain");
+            continue;
+          }
+        }
         candidates.push_back(id);
       }
     }
@@ -319,10 +346,10 @@ class Scheduler : public rclcpp::Node {
       detail = "carrier_lost:" + bound;
       return false;
     }
-    for (const auto & id : skipped) {
+    for (const auto & [id, why] : skipped) {
       emit(mission, node.node_id, id, "bid_skipped",
-           std::string("{\"reason\":\"no_capability\",\"skill\":") +
-               jq(node.skill_name) + "}");
+           std::string("{\"reason\":") + jq(why) +
+               ",\"skill\":" + jq(node.skill_name) + "}");
     }
     if (candidates.empty()) {
       detail = "no_candidate";
@@ -330,9 +357,16 @@ class Scheduler : public rclcpp::Node {
     }
 
     std::vector<Bid> bids;
+    // 询价没有回音的车：**必须留痕**。早先这里两处 `continue` 是静默的 ——
+    // 用户实测遇到"某台车一次价都没报、事件流里却什么都看不到"，
+    // 排查很久才定位到它的 /request_bid 服务不可达。静默失败 = 无法排障。
+    std::vector<std::pair<std::string, std::string>> no_reply;
     for (const auto & robot : candidates) {
       auto client = bid_client_for(robot);
-      if (!client->wait_for_service(1s)) continue;
+      if (!client->wait_for_service(1s)) {
+        no_reply.emplace_back(robot, "bid_service_unreachable");
+        continue;
+      }
       auto req = std::make_shared<RequestBid::Request>();
       req->mission_id = "";
       req->node_id = node.node_id;
@@ -342,7 +376,10 @@ class Scheduler : public rclcpp::Node {
       auto f = client->async_send_request(req);
       auto sf = f.future.share();
       pending_bids_.keep(sf);
-      if (sf.wait_for(2s) != std::future_status::ready) continue;
+      if (sf.wait_for(2s) != std::future_status::ready) {
+        no_reply.emplace_back(robot, "bid_timeout");
+        continue;
+      }
       auto resp = sf.get();
       Bid b;
       b.robot_id = robot;
@@ -350,6 +387,14 @@ class Scheduler : public rclcpp::Node {
       b.cost = resp->cost;
       b.reason = resp->reason;
       if (b.feasible) bids.push_back(b);
+    }
+    for (const auto & [robot, why] : no_reply) {
+      emit(mission, node.node_id, robot, "bid_skipped",
+           std::string("{\"reason\":") + jq(why) +
+               ",\"skill\":" + jq(node.skill_name) + "}");
+      RCLCPP_WARN(get_logger(), "询价无响应：%s（%s，节点 %s / 技能 %s）",
+                  robot.c_str(), why.c_str(), node.node_id.c_str(),
+                  node.skill_name.c_str());
     }
 
     if (bids.empty()) {
@@ -772,6 +817,17 @@ class Scheduler : public rclcpp::Node {
     std::map<std::string, size_t> idx;
     for (size_t i = 0; i < n; ++i) idx[graph.nodes[i].node_id] = i;
 
+    // 统计每条亲和链需要的技能集合：拍卖时据此只让"能完成整条链"的车中标。
+    // 背景（用户实测）：链的第一台车按单节点代价选，没机械臂的车赢了 navigate_to，
+    // 整条链被绑到它身上，到 grasp 必然 carrier_lost，重规划又受绑定限制 → 任务失败。
+    {
+      std::lock_guard<std::mutex> lk(mtx_);
+      for (const auto & nd : graph.nodes) {
+        if (nd.affinity.empty()) continue;
+        affinity_chain_skills_[affinity_key(mission, nd.affinity)].insert(nd.skill_name);
+      }
+    }
+
     std::vector<int> state(n, 0);  // 0=pending 1=running 2=done 3=failed
     std::vector<std::string> assigned(n);
     size_t done = 0;
@@ -883,6 +939,8 @@ class Scheduler : public rclcpp::Node {
   /// 鉴权令牌（与租约服务端共享；为空=不启用）
   std::string auth_token_;
   std::map<std::string, std::string> affinity_owner_;
+  /// 每个亲和组需要的全部技能（派发前从任务图统计）：用于"只让能完成整条链的车中标"。
+  std::map<std::string, std::set<std::string>> affinity_chain_skills_;
   static std::string affinity_key(const std::string & mission,
                                  const std::string & tag) {
     return mission + "|" + tag;
